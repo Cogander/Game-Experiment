@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Teknisi Kota</title>
+<meta name="claude:search" content="Game 3D simulasi teknisi internet di kota bergaya Eropa. Pemain mengambil perangkat di gudang, meng-crimp kabel LAN, memasang modem, router, dan switch, lalu mengerjakan pesanan pelanggan. Ada siklus siang malam.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16222e;--tx:#e8eef0;--y:#f2c230;--g:#3ddc84}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font:16px 'Barlow Semi Condensed',sans-serif}
+canvas{display:block;touch-action:none}
+.box{position:fixed;background:#16222ee6;border-left:4px solid var(--y);padding:10px 14px}
+#hud{left:10px;top:10px;max-width:310px}
+#tip{left:50%;transform:translateX(-50%);bottom:130px;display:none;white-space:nowrap}
+#panel{inset:5% 50% auto auto;transform:translateX(50%);width:min(640px,88vw);max-height:80vh;overflow:auto;display:none}
+button,select,input{font:inherit;background:#26394b;color:var(--tx);border:1px solid #567;padding:6px 10px;margin:3px}
+button{cursor:pointer}.on{background:var(--g);color:#062}
+.dev{border:1px solid #567;padding:6px;margin:6px 0}
+pre{background:#000;color:var(--g);padding:8px;white-space:pre-wrap}
+#pad{flex-wrap:wrap;position:fixed;bottom:calc(10px + env(safe-area-inset-bottom,0px));left:10px;right:10px;display:flex;gap:4px;justify-content:center}
+#pad button{min-width:48px;min-height:48px;user-select:none;touch-action:none}
+</style></head><body>
+<div id="hud" class="box"></div><div id="tip" class="box"></div><div id="panel" class="box"></div>
+<div id="pad"><button data-k="a">◀</button><button data-k="w">▲</button><button data-k="s">▼</button><button data-k="d">▶</button><button id="use">E pakai</button><button id="skip">+3 jam</button><button id="torch">Senter</button><button id="terang">Kecerahan</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
+<script>
+const T=THREE,$=i=>document.getElementById(i),R=(a=1,b=0)=>b+Math.random()*(a-b);
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);
+ren.shadowMap.enabled=true;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.6;document.body.prepend(ren.domElement);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(70,innerWidth/innerHeight,.1,600);
+scene.fog=new T.FogExp2(0x99aabb,.006);
+
+// tekstur prosedural
+function tex(draw,rep=1,srgb=true){const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep);if(srgb)t.encoding=T.sRGBEncoding;return t}
+const bricks=(base,gap,bw,bh)=>g=>{g.fillStyle=gap;g.fillRect(0,0,256,256);for(let y=0,r=0;y<256;y+=bh,r++)for(let x=-bw;x<256;x+=bw){g.fillStyle=`hsl(${base},${R(58,42)}%)`;g.fillRect(x+(r%2)*bw/2+2,y+2,bw-3,bh-3)}};
+const M=(color,o={})=>new T.MeshStandardMaterial({color,roughness:.8,...o});
+const plaster=[0xd9b98a,0xc98272,0x9fb3a8,0xe3d5b8,0x8d9db5].map(c=>{const t=tex(bricks('30,8%','#999',64,32),2);return M(c,{map:t,bumpMap:t,bumpScale:.03})});
+const roofM=M(0xa0503c,{map:tex(bricks('10,30%','#532',32,20),3),roughness:.45}),
+stone=M(0x999999,{map:tex(bricks('35,6%','#444',64,40),2)}),wood=M(0x6b4a32),dark=M(0x1c2228,{metalness:.7,roughness:.35}),
+trim=M(0xeee6d6),glass=M(0x223344,{metalness:.9,roughness:.08}),lit=M(0x332a1c,{emissive:0xffb45a,roughness:.2}),
+bulb=M(0x222222,{emissive:0xffc070}),leaf=M(0x3f6b3a,{flatShading:true});
+
+// geometri dikumpulkan lalu di-instancing
+const boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(.5,.5,1,12),ballG=new T.IcosahedronGeometry(.5,1);
+const tri=new T.Shape();tri.moveTo(-.5,0);tri.lineTo(.5,0);tri.lineTo(0,1);
+const roofG=new T.ExtrudeGeometry(tri,{depth:1,bevelEnabled:false});roofG.translate(0,0,-.5);
+const bins=new Map(),solid=[],o=new T.Object3D();
+function add(geo,mat,x,y,z,w,h,d,ry=0){o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(0,ry,0);o.updateMatrix();
+const k=geo.uuid+mat.uuid;if(!bins.has(k))bins.set(k,[geo,mat,[]]);bins.get(k)[2].push(o.matrix.clone())}
+const box=(m,x,y,z,w,h,d,ry)=>add(boxG,m,x,y,z,w,h,d,ry),cyl=(m,x,y,z,r,h)=>add(cylG,m,x,y,z,r*2,h,r*2);
+const block=(x,z,w,d)=>solid.push([x-w/2,x+w/2,z-d/2,z+d/2]);
+const wall=(m,x,z,w,d,h=3.2)=>{box(m,x,h/2,z,w,h,d);block(x,z,w,d)};
+
+const doors=[],lamps=[];
+function building(x,z,face){const w=R(9,7),d=R(9,7),h=3*(2+(R(3)|0)),m=plaster[R(5)|0];
+wall(m,x,z,w,d,h);box(stone,x,.5,z,w+.2,1,d+.2);box(trim,x,h,z,w+.5,.25,d+.5);
+add(roofG,roofM,x,h+.1,z,w+.6,R(3.5,2),d+.4);box(stone,x+w/4,h+1.8,z,.6,2,.6);
+const fz=z+face*d/2;
+for(let y=2;y<h;y+=3)for(let i=-1;i<=1;i++){const wx=x+i*w/3.3;
+box(R()<.45?lit:glass,wx,y+.2,fz,1.1,1.6,.08);box(trim,wx,y+1.1,fz,1.4,.18,.3);box(trim,wx,y-.65,fz,1.4,.12,.4);box(trim,wx,y+.2,fz+face*.05,.07,1.6,.05);
+box(dark,wx-.8,y+.2,fz,.3,1.7,.1);box(dark,wx+.8,y+.2,fz,.3,1.7,.1)}
+box(wood,x,1.1,fz+face*.12,1.3,2.2,.1);doors.push({x,z:fz+face*1.2})}
+for(let gx=-3;gx<=3;gx++)for(let gz=-3;gz<=3;gz++){const cx=gx*30,cz=gz*30-5;
+if(!gx&&!gz)continue;
+if(gx==1&&gz==0){ // alun-alun: menara jam dan air mancur
+wall(stone,cx+5,cz-4,6,6,18);add(roofG,roofM,cx+5,18,cz-4,7,8,7);cyl(lit,cx+5,15,cz-.9,.1,.1);box(lit,cx+5,15,cz-.95,2,2,.1);
+cyl(stone,cx-4,.4,cz+3,3,.8);cyl(glass,cx-4,.82,cz+3,2.7,.05);cyl(stone,cx-4,1.6,cz+3,.4,2.4);cyl(stone,cx-4,2.8,cz+3,1.1,.25);block(cx-4,cz+3,6,6);continue}
+for(const sx of[-6,6])for(const sz of[-6,6])building(cx+sx,cz+sz,Math.sign(sz))}
+for(let x=-105;x<=105;x+=15)for(let z=-95;z<=85;z+=30){const lx=x+4,lz=z+15;
+cyl(dark,lx,2,lz,.09,4);cyl(dark,lx,.2,lz,.22,.4);add(ballG,bulb,lx,4.2,lz,.45,.55,.45);box(dark,lx,4.55,lz,.6,.1,.6);lamps.push([lx,4,lz]);block(lx,lz,.3,.3);
+cyl(wood,lx+7,1,lz,.15,2);add(ballG,leaf,lx+7,2.8,lz,2,2.4,2)}
+
+// rumah pemain 10x8, halaman, gudang
+const house=plaster[3];
+for(const z of[-4,4]){wall(house,-2.9,z,4.2,.3);wall(house,2.9,z,4.2,.3);box(house,0,2.9,z,1.6,.6,.3);box(trim,0,2.62,z,1.8,.12,.45)}
+for(const x of[-5,5]){wall(house,x,0,.3,8.3);for(const z of[-2,2]){box(lit,x,1.8,z,.36,1.1,1.3);box(trim,x,1.15,z,.55,.12,1.5)}}
+add(roofG,roofM,0,3.2,0,11,2.8,9);box(wood,0,.03,0,9.8,.04,7.8);box(stone,3,5,0,.7,2,.7);
+box(wood,-3.3,.95,-2.6,2.6,.12,1.1);for(const x of[-4.4,-2.2])box(dark,x,.45,-2.6,.1,.9,.9);block(-3.3,-2.6,2.6,1.1);
+box(M(0x3b5f8a),3.3,.4,-2.3,2,.5,3);box(trim,3.3,.72,-3.4,1.6,.2,.6);block(3.3,-2.3,2,3);
+box(M(0x8a3b3b),0,.07,.5,3,.04,2);
+for(let z=-19;z<=-5;z+=.7)for(const x of[-9,9])box(wood,x,.6,z,.12,1.2,.2);
+for(let x=-9;x<=9;x+=.7)box(wood,x,.6,-19,.2,1.2,.12);
+block(-9,-12,.3,14);block(9,-12,.3,14);block(0,-19,18,.3);
+wall(wood,5,-17.5,6,.2,2.8);wall(wood,2,-15,.2,5,2.8);wall(wood,8,-15,.2,5,2.8);
+add(roofG,dark,5,2.8,-15,6.6,1.3,5.6);box(wood,5,1,-17,5,.1,.8);
+
+for(const[geo,mat,list]of bins.values()){const im=new T.InstancedMesh(geo,mat,list.length);list.forEach((m,i)=>im.setMatrixAt(i,m));
+im.castShadow=mat!=glass;im.receiveShadow=true;im.frustumCulled=false;scene.add(im)}
+
+// jalan batu basah + refleksi planar pada genangan
+const cob=tex(bricks('220,6%','#222',32,24),90),pud=tex(g=>{g.fillStyle='#bbb';g.fillRect(0,0,256,256);for(let i=0;i<60;i++){g.fillStyle='#1118';g.beginPath();g.ellipse(R(256),R(256),R(26,6),R(16,4),R(3),0,7);g.fill()}},12,false);
+const ground=new T.Mesh(new T.PlaneGeometry(400,400),M(0x777b80,{map:cob,bumpMap:cob,bumpScale:.05,roughness:.7,roughnessMap:pud,metalness:.15}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const mirror=new T.Reflector(new T.PlaneGeometry(400,400),{textureWidth:768,textureHeight:768,shader:{
+uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null}},
+vertexShader:`uniform mat4 textureMatrix;varying vec4 v;varying vec3 w;void main(){v=textureMatrix*vec4(position,1.);w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:`uniform sampler2D tDiffuse;varying vec4 v;varying vec3 w;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+void main(){float p=smoothstep(.52,.68,n(w.xz*.22));float inside=step(abs(w.x),9.)*step(-19.,w.z)*step(w.z,4.);
+float f=pow(1.-abs(normalize(cameraPosition-w).y),3.);gl_FragColor=vec4(texture2DProj(tDiffuse,v).rgb,p*(.25+.6*f)*(1.-inside));}`}});
+mirror.material.transparent=true;mirror.rotation.x=-Math.PI/2;mirror.position.y=.015;scene.add(mirror);
+
+// langit hamburan atmosfer (pendekatan Rayleigh + Mie)
+const sunDir=new T.Vector3(),sky=new T.Mesh(new T.SphereGeometry(450,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{s:{value:sunDir}},
+vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:`uniform vec3 s;varying vec3 d;void main(){vec3 v=normalize(d);float up=max(v.y,0.),mu=dot(v,s),day=smoothstep(-.15,.25,s.y),dusk=1.-smoothstep(0.,.4,abs(s.y));
+vec3 c=mix(vec3(.55,.68,.85),vec3(.08,.22,.55),pow(up,.5))*day*(.75+.25*mu*mu);
+c+=vec3(1.,.35,.08)*dusk*pow(1.-up,4.)*(.5+.5*mu);c+=vec3(1.,.75,.45)*(pow(max(mu,0.),900.)*12.+pow(max(mu,0.),12.)*.25)*day;
+c+=vec3(.008,.012,.03)*(1.-day);c+=step(.9975,fract(sin(dot(floor(v*220.),vec3(12.9,78.2,37.7)))*43758.5))*(1.-day)*up;gl_FragColor=vec4(c,1.);}`}));
+scene.add(sky);
+const hemi=new T.HemisphereLight(0xbbd4ff,0x6a5040,.5),sun=new T.DirectionalLight(0xffffff,2);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,far:200});
+scene.add(hemi,sun,sun.target);
+const pool=[...Array(6)].map(()=>{const l=new T.PointLight(0xffaa55,0,18,2);scene.add(l);return l});
+for(const[x,y,z]of[[-2.5,2.8,0],[2.5,2.8,0],[5,2.4,-14.5],[0,3,6],[0,3,-9]]){const l=new T.PointLight(0xffe2b8,1.3,13,1.5);l.position.set(x,y,z);const b=new T.Mesh(new T.SphereGeometry(.12),bulb);b.position.copy(l.position);scene.add(l,b)}
+scene.add(new T.AmbientLight(0x8899bb,.35));
+const senter=new T.SpotLight(0xfff4dd,0,35,.55,.6,1);senter.target.position.set(0,0,-1);cam.add(senter,senter.target);scene.add(cam);
+const toggleSenter=()=>senter.intensity=senter.intensity?0:2.5;
+const pm=new T.PMREMGenerator(ren),envScene=new T.Scene();envScene.add(sky.clone());let env;
+function updEnv(){const n=pm.fromScene(envScene,0,1,600);env&&env.dispose();env=n;scene.environment=n.texture}
+
+const comp=new T.EffectComposer(ren);comp.addPass(new T.RenderPass(scene,cam));
+comp.addPass(new T.UnrealBloomPass(new T.Vector2(innerWidth,innerHeight),.7,.5,.85));
+comp.addPass(new T.ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:`varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:`uniform sampler2D tDiffuse;varying vec2 u;void main(){vec3 c=pow(max(texture2D(tDiffuse,u).rgb,0.),vec3(1./2.2));float l=dot(c,vec3(.3,.6,.1));
+c=mix(vec3(l),c,1.12);c=(c-.5)*1.08+.5;c+=mix(vec3(-.015,.008,.03),vec3(.03,.012,-.02),l);c*=1.-.45*pow(length(u-.5),2.);gl_FragColor=vec4(c,1.);}`}));
+
+// ===== permainan =====
+let S={done:false,uang:0};try{S=JSON.parse(localStorage.getItem('tk'))||S}catch(e){}
+const save=()=>{try{localStorage.setItem('tk',JSON.stringify(S))}catch(e){}};
+const items=[['Modem ISP',0xdddddd,3.2],['Switch gigabit 8 port',0x3566a8,4.4],['Router WiFi',0x222222,5.6],['Rol kabel LAN',0xf2c230,6.8]].map(([n,c,x])=>{
+const m=new T.Mesh(n.includes('kabel')?new T.TorusGeometry(.25,.09,8,20):new T.BoxGeometry(.8,.2,.45),M(c,{roughness:.4}));
+m.position.set(x,1.2,-17);m.add(new T.Mesh(new T.SphereGeometry(.035),M(0,{emissive:0x33ff77})));m.children[0].position.set(.25,.05,.25);scene.add(m);return{n,m,got:false}});
+let step=S.done?3:0,job=null;
+const beacon=new T.Mesh(new T.CylinderGeometry(.25,.25,30,8,1,true),new T.MeshBasicMaterial({color:0xf2c230,transparent:true,opacity:.25,depthWrite:false}));scene.add(beacon);
+const desk={x:-3.3,z:-1.6};
+function newJob(){const d=doors[R(doors.length)|0];job={x:d.x,z:d.z,need:['PC','Smart TV','CCTV','Printer','Access Point','Mesin kasir'].sort(()=>R()-.5).slice(0,2+(R(3)|0))}}
+if(S.done){newJob();items.forEach(i=>{i.got=true;i.m.position.set(-4.2+items.indexOf(i)*.6,1.15,-2.6);i.m.scale.setScalar(.6)})}
+function target(){if(step==0){const i=items.find(i=>!i.got);return{x:i.m.position.x,z:i.m.position.z,t:'Ambil '+i.n+' di gudang belakang'}}
+if(step<3)return{...desk,t:step==1?'Taruh perangkat di meja kerja dalam rumah':'Rakit jaringan di meja kerja'};
+return{x:job.x,z:job.z,t:'Pesanan pelanggan: pasang '+job.need.join(', ')}}
+const dist=p=>Math.hypot(p.x-cam.position.x,p.z-cam.position.z);
+function use(){const t=target();if($('panel').style.display=='block'||dist(t)>2.6)return;
+if(step==0){const i=items.find(i=>!i.got);i.got=true;i.m.visible=false;if(items.every(i=>i.got))step=1}
+else if(step==1){items.forEach((i,k)=>{i.m.visible=true;i.m.position.set(-4.2+k*.6,1.15,-2.6);i.m.scale.setScalar(.6)});step=2}
+else if(step==2)crimp(['PC','Smart TV']);else rack(job.need)}
+function open(h){const p=$('panel');p.innerHTML='<button id="x">Tutup</button>'+h;p.style.display='block';$('x').onclick=close}
+const close=()=>$('panel').style.display='none';
+const warna=['Putih-oranye','Oranye','Putih-hijau','Biru','Putih-biru','Hijau','Putih-cokelat','Cokelat'];
+function crimp(need){let n=0;const mix=[...warna].sort(()=>R()-.5);
+open('<h2>Crimping konektor RJ45</h2><p>Susun 8 kabel sesuai standar T568B, mulai dari pin 1. Petunjuk: oranye, hijau, biru, hijau, cokelat. Kabel bergaris putih selang-seling lebih dulu.</p>'+mix.map(w=>`<button class="w">${w}</button>`).join('')+'<p id="m"></p>');
+document.querySelectorAll('.w').forEach(b=>b.onclick=()=>{if(b.textContent!=warna[n]){$('m').textContent='Pin '+(n+1)+' salah. Cable tester gagal, coba warna lain.';return}
+b.disabled=true;b.className='w on';$('m').textContent='Pin '+(++n)+' benar';if(n==8)setTimeout(()=>rack(need),600)})}
+function rack(need){const dev={'Soket fiber ISP':['OUT'],'Modem ISP':['WAN','LAN1','LAN2'],'Router WiFi':['WAN','LAN1','LAN2','LAN3'],'Switch gigabit':[1,2,3,4,5,6,7,8]};need.forEach(n=>dev[n]=['LAN']);
+const link={},on={};let sel;
+open('<h2>Rak jaringan</h2><p>Klik dua port untuk memasang kabel. Klik port terpakai untuk mencabut. Nomor yang sama berarti satu kabel.</p><div id="devs"></div><h3>Pengaturan router</h3>Mode WAN <select id="wan"><option>PPPoE</option><option>DHCP</option><option>Static</option></select> IP LAN <input id="ip" value="192.168.1.1" size="12"> DHCP server <select id="dh"><option>Mati</option><option>Aktif</option></select><br>SSID <input id="ss" size="12"> Sandi WiFi <input id="pw" size="12"><p>Modem ISP sudah mode router di 192.168.1.1.</p><button id="ping">Tes ping</button><pre id="out"></pre>');
+let no=0;const draw=()=>{$('devs').innerHTML=Object.entries(dev).map(([d,ps])=>`<div class="dev">${d} ${ps.map(p=>{const id=d+'|'+p;return`<button data-p="${id}" class="${link[id]||sel==id?'on':''}">${p}${link[id]?' #'+link[id][1]:''}</button>`}).join('')} ${['Modem ISP','Router WiFi','Switch gigabit'].includes(d)?`<button data-d="${d}" class="${on[d]?'on':''}">Daya ${on[d]?'hidup':'mati'}</button>`:''}</div>`).join('');
+$('devs').querySelectorAll('button').forEach(b=>b.onclick=()=>{const{p,d}=b.dataset;
+if(d)on[d]=!on[d];else if(link[p]){delete link[link[p][0]];delete link[p]}else if(sel&&sel.split('|')[0]!=p.split('|')[0]){link[sel]=[p,++no];link[p]=[sel,no];sel=null}else sel=sel==p?null:p;draw()})};draw();
+$('ping').onclick=()=>{const has=(a,pa,b,pb)=>Object.entries(link).some(([k,[v]])=>{const[x,i]=k.split('|'),[y,j]=v.split('|');return x==a&&y==b&&pa.test(i)&&pb.test(j)});
+const any=/./,lan=/LAN/;
+const cek=[[on['Modem ISP']&&on['Router WiFi']&&on['Switch gigabit'],'Ada perangkat yang belum dinyalakan.'],
+[has('Soket fiber ISP',any,'Modem ISP',/WAN/),'Modem tidak mendapat sinyal ISP (lampu LOS merah).'],
+[has('Modem ISP',lan,'Router WiFi',/WAN/),'Router: WAN terputus. Hubungkan LAN modem ke WAN router.'],
+[has('Router WiFi',lan,'Switch gigabit',any),'Switch belum tersambung ke LAN router.'],
+...need.map(n=>[has('Switch gigabit',any,n,any),n+': Request timed out, belum tersambung ke switch.']),
+[$('wan').value=='DHCP','Router tidak mendapat IP WAN. Modem yang melakukan dial, jadi pilih mode yang meminta IP otomatis.'],
+[/^192\.168\.(?!1\.)\d{1,3}\.1$/.test($('ip').value),'Konflik subnet: IP LAN router harus beda jaringan dari modem, misalnya 192.168.2.1.'],
+[$('dh').value=='Aktif','Klien mendapat 169.254.x.x. DHCP server masih mati.'],
+[$('ss').value&&$('pw').value.length>=8,'Isi SSID dan sandi minimal 8 karakter.']];
+const bad=cek.find(c=>!c[0]);if(bad){$('out').textContent='> ping 8.8.8.8\nGAGAL: '+bad[1];return}
+const upah=need.length*75;S.uang+=upah;S.done=true;save();step=3;newJob();
+$('out').textContent=`> ping 8.8.8.8\nReply from 8.8.8.8: time=${R(20,8)|0}ms TTL=117\n0% loss. Internet aktif!\nUpah €${upah}. Tutup panel lalu cari pilar kuning berikutnya.`;$('ping').disabled=true}}
+
+// kontrol
+const key={};let yaw=0,pitch=0,drag,hour=9,et=-9,last=performance.now();cam.position.set(0,1.7,1.5);
+onkeydown=e=>{if(e.target.tagName=='INPUT')return;const k=e.key.toLowerCase();key[k]=1;if(k=='e')use();if(k=='t')hour+=3;if(k=='f'&&!e.repeat)toggleSenter();if(k=='escape')close()};
+onkeyup=e=>key[e.key.toLowerCase()]=0;onblur=()=>{for(const k in key)key[k]=0};
+const cv=ren.domElement;cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.pointerId];cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>drag=null;
+cv.onpointermove=e=>{if(!drag||e.pointerId!=drag[2])return;yaw-=(e.clientX-drag[0])*.005;pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY,e.pointerId]};
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=()=>key[b.dataset.k]=1;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>key[b.dataset.k]=0});
+$('use').onclick=use;$('torch').onclick=toggleSenter;$('terang').onclick=()=>{const e=ren.toneMappingExposure;ren.toneMappingExposure=e>2.4?1.2:e+.45};$('skip').onclick=()=>hour+=3;
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);comp.setSize(innerWidth,innerHeight)};
+const free=(x,z)=>!solid.some(([a,b,c,d])=>x>a-.3&&x<b+.3&&z>c-.3&&z<d+.3);
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.05);last=now;
+hour=(hour+dt/120)%24; // 1 jam game = 2 menit nyata
+if($('panel').style.display!='block'){const f=(key.w||key.arrowup||0)-(key.s||key.arrowdown||0),r=(key.d||0)-(key.a||0),v=(key.shift?9:4.5)*dt,p=cam.position;
+const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*v,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*v;
+if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz;yaw+=((key.arrowleft||0)-(key.arrowright||0))*dt*2}
+cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);
+const a=(hour-6)/12*Math.PI;sunDir.set(Math.cos(a),Math.sin(a),.35).normalize();
+const day=T.MathUtils.smoothstep(sunDir.y,-.12,.3),night=1-day;
+sun.intensity=2.2*day;sun.color.setHSL(.09,.8,.6+.35*Math.max(sunDir.y,0));sun.target.position.copy(cam.position);sun.position.copy(cam.position).addScaledVector(sunDir,80);
+hemi.intensity=.6+.5*day;scene.fog.color.setRGB(.012+.45*day,.018+.52*day,.04+.62*day);
+lit.emissiveIntensity=.1+1.5*night;bulb.emissiveIntensity=.1+4*night;
+if(Math.abs(hour-et)>.25){et=hour;updEnv();
+lamps.sort((p,q)=>Math.hypot(p[0]-cam.position.x,p[2]-cam.position.z)-Math.hypot(q[0]-cam.position.x,q[2]-cam.position.z))}
+pool.forEach((l,i)=>{l.position.set(...lamps[i]);l.intensity=2.2*night});
+const t=target(),d=dist(t);beacon.position.set(t.x,18,t.z);
+const hh=String(hour|0).padStart(2,'0'),mm=String(hour%1*60|0).padStart(2,'0');
+$('hud').innerHTML=`<b>${hh}:${mm}</b> · €${S.uang} · ${S.done?'Teknisi aktif':'Masa percobaan'}<br>${t.t}<br>Jarak ${d|0} m<br><small>WASD jalan, Shift lari, seret layar untuk melihat, E pakai, F senter, T +3 jam</small>`;
+$('tip').style.display=d<2.6?'block':'none';$('tip').textContent='Tekan E';
+comp.render()}
+updEnv();requestAnimationFrame(loop);
+</script></body></html>
