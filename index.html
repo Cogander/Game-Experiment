@@ -20,7 +20,7 @@ pre{background:#000;color:var(--g);padding:8px;white-space:pre-wrap}
 #pad button{min-width:48px;min-height:48px;user-select:none;touch-action:none}
 </style></head><body>
 <div id="hud" class="box"></div><div id="tip" class="box"></div><div id="panel" class="box"></div>
-<div id="pad"><button data-k="a">◀</button><button data-k="w">▲</button><button data-k="s">▼</button><button data-k="d">▶</button><button id="use">E pakai</button><button id="skip">+3 jam</button><button id="torch">Senter</button><button id="terang">Kecerahan</button></div>
+<div id="pad"><button data-k="a">◀</button><button data-k="w">▲</button><button data-k="s">▼</button><button data-k="d">▶</button><button id="use">E pakai</button><button id="skip">+3 jam</button><button id="torch">Senter</button><button id="terang">Kecerahan</button><button id="efek">Efek: mati</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
@@ -32,7 +32,7 @@ pre{background:#000;color:var(--g);padding:8px;white-space:pre-wrap}
 <script>
 const T=THREE,$=i=>document.getElementById(i),R=(a=1,b=0)=>b+Math.random()*(a-b);
 const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);
-ren.shadowMap.enabled=true;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.6;document.body.prepend(ren.domElement);
+ren.shadowMap.enabled=true;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;ren.outputEncoding=T.sRGBEncoding;let fx=false;document.body.prepend(ren.domElement);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(70,innerWidth/innerHeight,.1,600);
 scene.fog=new T.FogExp2(0x99aabb,.006);
 
@@ -41,7 +41,7 @@ function tex(draw,rep=1,srgb=true){const c=document.createElement('canvas');c.wi
 const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep);if(srgb)t.encoding=T.sRGBEncoding;return t}
 const bricks=(base,gap,bw,bh)=>g=>{g.fillStyle=gap;g.fillRect(0,0,256,256);for(let y=0,r=0;y<256;y+=bh,r++)for(let x=-bw;x<256;x+=bw){g.fillStyle=`hsl(${base},${R(58,42)}%)`;g.fillRect(x+(r%2)*bw/2+2,y+2,bw-3,bh-3)}};
 const M=(color,o={})=>new T.MeshStandardMaterial({color,roughness:.8,...o});
-const plaster=[0xd9b98a,0xc98272,0x9fb3a8,0xe3d5b8,0x8d9db5].map(c=>{const t=tex(bricks('30,8%','#999',64,32),2);return M(c,{map:t,bumpMap:t,bumpScale:.03})});
+const plaster=[0xd9b98a,0xc98272,0x9fb3a8,0xe3d5b8,0x8d9db5].map(c=>{const t=tex(bricks('30,8%','#999',64,32),2);return M(c,{map:t})});
 const roofM=M(0xa0503c,{map:tex(bricks('10,30%','#532',32,20),3),roughness:.45}),
 stone=M(0x999999,{map:tex(bricks('35,6%','#444',64,40),2)}),wood=M(0x6b4a32),dark=M(0x1c2228,{metalness:.7,roughness:.35}),
 trim=M(0xeee6d6),glass=M(0x223344,{metalness:.9,roughness:.08}),lit=M(0x332a1c,{emissive:0xffb45a,roughness:.2}),
@@ -78,10 +78,11 @@ cyl(dark,lx,2,lz,.09,4);cyl(dark,lx,.2,lz,.22,.4);add(ballG,bulb,lx,4.2,lz,.45,.
 cyl(wood,lx+7,1,lz,.15,2);add(ballG,leaf,lx+7,2.8,lz,2,2.4,2)}
 
 // rumah pemain 10x8, halaman, gudang
-const house=plaster[3];
+const house=M(0xf1e6cf,{emissive:0x4a4438}),lantai=M(0xa9764c,{emissive:0x2a1c10}),plafon=M(0xffffff,{emissive:0x666660});
+box(plafon,0,3.17,0,9.8,.04,7.8);box(lantai,5,.03,-15,5.8,.04,4.8);
 for(const z of[-4,4]){wall(house,-2.9,z,4.2,.3);wall(house,2.9,z,4.2,.3);box(house,0,2.9,z,1.6,.6,.3);box(trim,0,2.62,z,1.8,.12,.45)}
 for(const x of[-5,5]){wall(house,x,0,.3,8.3);for(const z of[-2,2]){box(lit,x,1.8,z,.36,1.1,1.3);box(trim,x,1.15,z,.55,.12,1.5)}}
-add(roofG,roofM,0,3.2,0,11,2.8,9);box(wood,0,.03,0,9.8,.04,7.8);box(stone,3,5,0,.7,2,.7);
+add(roofG,roofM,0,3.2,0,11,2.8,9);box(lantai,0,.03,0,9.8,.04,7.8);box(stone,3,5,0,.7,2,.7);
 box(wood,-3.3,.95,-2.6,2.6,.12,1.1);for(const x of[-4.4,-2.2])box(dark,x,.45,-2.6,.1,.9,.9);block(-3.3,-2.6,2.6,1.1);
 box(M(0x3b5f8a),3.3,.4,-2.3,2,.5,3);box(trim,3.3,.72,-3.4,1.6,.2,.6);block(3.3,-2.3,2,3);
 box(M(0x8a3b3b),0,.07,.5,3,.04,2);
@@ -96,7 +97,7 @@ im.castShadow=mat!=glass;im.receiveShadow=true;im.frustumCulled=false;scene.add(
 
 // jalan batu basah + refleksi planar pada genangan
 const cob=tex(bricks('220,6%','#222',32,24),90),pud=tex(g=>{g.fillStyle='#bbb';g.fillRect(0,0,256,256);for(let i=0;i<60;i++){g.fillStyle='#1118';g.beginPath();g.ellipse(R(256),R(256),R(26,6),R(16,4),R(3),0,7);g.fill()}},12,false);
-const ground=new T.Mesh(new T.PlaneGeometry(400,400),M(0x777b80,{map:cob,bumpMap:cob,bumpScale:.05,roughness:.7,roughnessMap:pud,metalness:.15}));
+const ground=new T.Mesh(new T.PlaneGeometry(400,400),M(0x777b80,{map:cob,roughness:.7,roughnessMap:pud,metalness:.15}));
 ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 const mirror=new T.Reflector(new T.PlaneGeometry(400,400),{textureWidth:768,textureHeight:768,shader:{
 uniforms:{color:{value:null},tDiffuse:{value:null},textureMatrix:{value:null}},
@@ -105,8 +106,10 @@ fragmentShader:`uniform sampler2D tDiffuse;varying vec4 v;varying vec3 w;
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 void main(){float p=smoothstep(.52,.68,n(w.xz*.22));float inside=step(abs(w.x),9.)*step(-19.,w.z)*step(w.z,4.);
-float f=pow(1.-abs(normalize(cameraPosition-w).y),3.);gl_FragColor=vec4(texture2DProj(tDiffuse,v).rgb,p*(.25+.6*f)*(1.-inside));}`}});
-mirror.material.transparent=true;mirror.rotation.x=-Math.PI/2;mirror.position.y=.015;scene.add(mirror);
+float f=pow(1.-abs(normalize(cameraPosition-w).y),3.);gl_FragColor=vec4(texture2DProj(tDiffuse,v).rgb,p*(.25+.6*f)*(1.-inside));
+#include <encodings_fragment>
+}`}});
+mirror.material.transparent=true;mirror.rotation.x=-Math.PI/2;mirror.position.y=.015;mirror.visible=false;scene.add(mirror);
 
 // langit hamburan atmosfer (pendekatan Rayleigh + Mie)
 const sunDir=new T.Vector3(),sky=new T.Mesh(new T.SphereGeometry(450,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{s:{value:sunDir}},
@@ -114,13 +117,15 @@ vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix
 fragmentShader:`uniform vec3 s;varying vec3 d;void main(){vec3 v=normalize(d);float up=max(v.y,0.),mu=dot(v,s),day=smoothstep(-.15,.25,s.y),dusk=1.-smoothstep(0.,.4,abs(s.y));
 vec3 c=mix(vec3(.55,.68,.85),vec3(.08,.22,.55),pow(up,.5))*day*(.75+.25*mu*mu);
 c+=vec3(1.,.35,.08)*dusk*pow(1.-up,4.)*(.5+.5*mu);c+=vec3(1.,.75,.45)*(pow(max(mu,0.),900.)*12.+pow(max(mu,0.),12.)*.25)*day;
-c+=vec3(.008,.012,.03)*(1.-day);c+=step(.9975,fract(sin(dot(floor(v*220.),vec3(12.9,78.2,37.7)))*43758.5))*(1.-day)*up;gl_FragColor=vec4(c,1.);}`}));
+c+=vec3(.008,.012,.03)*(1.-day);c+=step(.9975,fract(sin(dot(floor(v*220.),vec3(12.9,78.2,37.7)))*43758.5))*(1.-day)*up;gl_FragColor=vec4(c,1.);
+#include <encodings_fragment>
+}`}));
 scene.add(sky);
 const hemi=new T.HemisphereLight(0xbbd4ff,0x6a5040,.5),sun=new T.DirectionalLight(0xffffff,2);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,far:200});
 scene.add(hemi,sun,sun.target);
-const pool=[...Array(6)].map(()=>{const l=new T.PointLight(0xffaa55,0,18,2);scene.add(l);return l});
-for(const[x,y,z]of[[-2.5,2.8,0],[2.5,2.8,0],[5,2.4,-14.5],[0,3,6],[0,3,-9]]){const l=new T.PointLight(0xffe2b8,1.3,13,1.5);l.position.set(x,y,z);const b=new T.Mesh(new T.SphereGeometry(.12),bulb);b.position.copy(l.position);scene.add(l,b)}
+const pool=[...Array(3)].map(()=>{const l=new T.PointLight(0xffaa55,0,18,2);scene.add(l);return l});
+for(const[x,y,z]of[[0,2.8,0],[5,2.4,-14.5]]){const l=new T.PointLight(0xffe2b8,1.3,13,1.5);l.position.set(x,y,z);const b=new T.Mesh(new T.SphereGeometry(.12),bulb);b.position.copy(l.position);scene.add(l,b)}
 scene.add(new T.AmbientLight(0x8899bb,.35));
 const senter=new T.SpotLight(0xfff4dd,0,35,.55,.6,1);senter.target.position.set(0,0,-1);cam.add(senter,senter.target);scene.add(cam);
 const toggleSenter=()=>senter.intensity=senter.intensity?0:2.5;
@@ -187,7 +192,8 @@ onkeyup=e=>key[e.key.toLowerCase()]=0;onblur=()=>{for(const k in key)key[k]=0};
 const cv=ren.domElement;cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,e.pointerId];cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>drag=null;
 cv.onpointermove=e=>{if(!drag||e.pointerId!=drag[2])return;yaw-=(e.clientX-drag[0])*.005;pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-drag[1])*.004));drag=[e.clientX,e.clientY,e.pointerId]};
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=()=>key[b.dataset.k]=1;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>key[b.dataset.k]=0});
-$('use').onclick=use;$('torch').onclick=toggleSenter;$('terang').onclick=()=>{const e=ren.toneMappingExposure;ren.toneMappingExposure=e>2.4?1.2:e+.45};$('skip').onclick=()=>hour+=3;
+$('use').onclick=use;$('torch').onclick=toggleSenter;$('terang').onclick=()=>{const e=ren.toneMappingExposure;ren.toneMappingExposure=e>1.9?.85:e+.3};
+$('efek').onclick=()=>{fx=!fx;mirror.visible=fx;if(fx)updEnv();else scene.environment=null;$('efek').textContent='Efek: '+(fx?'nyala':'mati')};$('skip').onclick=()=>hour+=3;
 onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);comp.setSize(innerWidth,innerHeight)};
 const free=(x,z)=>!solid.some(([a,b,c,d])=>x>a-.3&&x<b+.3&&z>c-.3&&z<d+.3);
 function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.05);last=now;
@@ -199,15 +205,15 @@ cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);
 const a=(hour-6)/12*Math.PI;sunDir.set(Math.cos(a),Math.sin(a),.35).normalize();
 const day=T.MathUtils.smoothstep(sunDir.y,-.12,.3),night=1-day;
 sun.intensity=2.2*day;sun.color.setHSL(.09,.8,.6+.35*Math.max(sunDir.y,0));sun.target.position.copy(cam.position);sun.position.copy(cam.position).addScaledVector(sunDir,80);
-hemi.intensity=.6+.5*day;scene.fog.color.setRGB(.012+.45*day,.018+.52*day,.04+.62*day);
+hemi.intensity=.55+.35*day;scene.fog.color.setRGB(.012+.45*day,.018+.52*day,.04+.62*day);
 lit.emissiveIntensity=.1+1.5*night;bulb.emissiveIntensity=.1+4*night;
-if(Math.abs(hour-et)>.25){et=hour;updEnv();
+if(Math.abs(hour-et)>.25){et=hour;if(fx)updEnv();
 lamps.sort((p,q)=>Math.hypot(p[0]-cam.position.x,p[2]-cam.position.z)-Math.hypot(q[0]-cam.position.x,q[2]-cam.position.z))}
 pool.forEach((l,i)=>{l.position.set(...lamps[i]);l.intensity=2.2*night});
 const t=target(),d=dist(t);beacon.position.set(t.x,18,t.z);
 const hh=String(hour|0).padStart(2,'0'),mm=String(hour%1*60|0).padStart(2,'0');
 $('hud').innerHTML=`<b>${hh}:${mm}</b> · €${S.uang} · ${S.done?'Teknisi aktif':'Masa percobaan'}<br>${t.t}<br>Jarak ${d|0} m<br><small>WASD jalan, Shift lari, seret layar untuk melihat, E pakai, F senter, T +3 jam</small>`;
 $('tip').style.display=d<2.6?'block':'none';$('tip').textContent='Tekan E';
-comp.render()}
-updEnv();requestAnimationFrame(loop);
+fx?comp.render():ren.render(scene,cam)}
+requestAnimationFrame(loop);
 </script></body></html>
